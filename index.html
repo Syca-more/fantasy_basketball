@@ -22,7 +22,7 @@
     <p class="tagline">Pick your players. Pull a random game.</p>
     <div class="menu-list">
       <button id="standardBtn" class="title-btn">Standard</button>
-      <button id="draftBtn" class="title-btn" disabled>Draft <small>Coming soon</small></button>
+      <button id="draftBtn" class="title-btn">Draft</button>
       <button id="settingsBtn" class="title-btn">Settings</button>
     </div>
   </div>
@@ -74,6 +74,23 @@
       <button id="resetBtn" class="reset">Reset</button>
       <div id="summary"></div>
       <button id="beastBtn" class="beast">Release the Beast</button>
+    </footer>
+  </div>
+
+  <!-- DRAFT SCREEN -->
+  <div class="app" id="draftScreen" hidden>
+    <header>
+      <h1>🏀 <span>Draft</span> Mode</h1>
+      <p id="draftStatus"></p>
+      <button id="draftMenuBtn" class="menu-btn">Menu</button>
+    </header>
+
+    <div id="draftPick" class="draft-panel"></div>
+    <div id="draftResult" hidden></div>
+
+    <footer class="bar">
+      <button id="draftRestartBtn" class="reset">Restart Draft</button>
+      <div id="draftSummary"></div>
     </footer>
   </div>
 
