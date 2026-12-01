@@ -70,6 +70,11 @@ const themeButtons = document.querySelectorAll("#themeChoices button");
 function renderSettings() {
   themeButtons.forEach(btn => btn.classList.toggle("selected", btn.dataset.theme === settings.theme));
   timmyToggle.checked = settings.timmyPopup;
+
+  // start with the clear-leaderboard button in its normal state
+  lbClearConfirm.hidden = true;
+  lbClearBtn.hidden = false;
+  lbClearMsg.textContent = "";
 }
 
 themeButtons.forEach(btn => btn.addEventListener("click", () => {
@@ -341,8 +346,9 @@ function showResults(built, resultEl, summaryEl, mode) {
       </div>`;
 
     const finalScore = Number(total.toFixed(1));
+    const session = { saved: false, entryId: null };   // remembers if THIS result was already saved
     summaryEl.querySelector(".compare-btn")
-      .addEventListener("click", () => openLeaderboard(mode, finalScore));
+      .addEventListener("click", () => openLeaderboard(mode, finalScore, session));
   }
 }
 
@@ -395,6 +401,15 @@ const leaderboardStore = {
       return [];
     }
   },
+  // removes every saved score (all modes); returns true on success
+  async clear() {
+    try {
+      localStorage.removeItem(LB_KEY);
+      return true;
+    } catch (err) {
+      return false;
+    }
+  },
   // saves one entry; returns true on success
   async add(mode, entry) {
     try {
@@ -418,16 +433,17 @@ const lbNameRow = document.getElementById("lbNameRow");
 const lbName = document.getElementById("lbName");
 const lbSubmit = document.getElementById("lbSubmit");
 const lbSaveBtn = document.getElementById("lbSaveBtn");
-let lbState = { mode: "standard", score: 0, saved: false, entryId: null };
+let lbState = { mode: "standard", score: 0, session: { saved: false, entryId: null } };
 
-async function openLeaderboard(mode, score) {
-  lbState = { mode, score, saved: false, entryId: null };
+async function openLeaderboard(mode, score, session) {
+  lbState = { mode, score, session };
   lbTitle.textContent = `Leaderboard: ${MODE_LABELS[mode] || mode}`;
   lbName.value = "";
   lbNameRow.hidden = true;
-  lbSaveBtn.hidden = false;
   lbModal.hidden = false;
   await renderLeaderboard("");
+  // a result that was already saved can't be saved a second time
+  lbSaveBtn.hidden = lbState.session.saved;
 }
 
 function closeLeaderboard() { lbModal.hidden = true; }
@@ -435,10 +451,14 @@ function closeLeaderboard() { lbModal.hidden = true; }
 // Shows your score with up to 4 higher and 4 lower scores around it
 async function renderLeaderboard(message) {
   const saved = await leaderboardStore.load(lbState.mode);
-  const rows = saved.map(e => ({ name: e.name, score: Number(e.score), you: e.id === lbState.entryId }));
+  const session = lbState.session;
+  const rows = saved.map(e => ({ name: e.name, score: Number(e.score), you: session.saved && e.id === session.entryId }));
+
+  // if the saved entry is gone (for example the leaderboard was cleared), treat this result as unsaved
+  if (session.saved && !rows.some(r => r.you)) session.saved = false;
 
   // Before saving, your score is shown as a "YOU" row (not stored yet)
-  if (!lbState.saved) rows.push({ name: "YOU", score: lbState.score, you: true });
+  if (!session.saved) rows.push({ name: "YOU", score: lbState.score, you: true });
 
   // highest first; if tied, your row goes ahead of the others
   rows.sort((a, b) => (b.score - a.score) || (Number(b.you) - Number(a.you)));
@@ -465,11 +485,13 @@ async function renderLeaderboard(message) {
   });
 
   if (message) lbMsg.textContent = message;
+  else if (session.saved) lbMsg.textContent = `Already saved: you're #${idx + 1} of ${rows.length}.`;
   else if (saved.length === 0) lbMsg.textContent = "No scores saved yet. Yours would be #1!";
   else lbMsg.textContent = `Your score of ${lbState.score.toFixed(1)} ranks #${idx + 1} of ${rows.length}.`;
 }
 
 async function submitLeaderboardName() {
+  if (lbSubmit.disabled || lbState.session.saved) return;   // already saving, or already saved
   const name = lbName.value.trim().slice(0, LB_NAME_MAX);
   if (!name) {
     lbMsg.textContent = "Please enter a name first.";
@@ -491,8 +513,8 @@ async function submitLeaderboardName() {
     lbMsg.textContent = "Could not save your score. Please try again.";
     return;
   }
-  lbState.saved = true;
-  lbState.entryId = entry.id;
+  lbState.session.saved = true;
+  lbState.session.entryId = entry.id;
   lbNameRow.hidden = true;
   lbSaveBtn.hidden = true;
   await renderLeaderboard("Score saved!");
@@ -508,6 +530,27 @@ lbName.addEventListener("keydown", e => { if (e.key === "Enter") submitLeaderboa
 document.getElementById("lbCloseBtn").addEventListener("click", closeLeaderboard);
 lbModal.addEventListener("click", e => { if (e.target === lbModal) closeLeaderboard(); });
 document.addEventListener("keydown", e => { if (e.key === "Escape" && !lbModal.hidden) closeLeaderboard(); });
+
+// Settings: clear all saved scores (asks "are you sure?" first)
+const lbClearBtn = document.getElementById("lbClearBtn");
+const lbClearConfirm = document.getElementById("lbClearConfirm");
+const lbClearMsg = document.getElementById("lbClearMsg");
+
+lbClearBtn.addEventListener("click", () => {
+  lbClearBtn.hidden = true;
+  lbClearConfirm.hidden = false;
+  lbClearMsg.textContent = "";
+});
+document.getElementById("lbClearNo").addEventListener("click", () => {
+  lbClearConfirm.hidden = true;
+  lbClearBtn.hidden = false;
+});
+document.getElementById("lbClearYes").addEventListener("click", async () => {
+  const ok = await leaderboardStore.clear();
+  lbClearConfirm.hidden = true;
+  lbClearBtn.hidden = false;
+  lbClearMsg.textContent = ok ? "Leaderboard cleared." : "Could not clear the leaderboard.";
+});
 
 // ---------------------------------------------------------------
 // DRAFT MODE: for each position, choose 1 of 3 randomly offered players.
