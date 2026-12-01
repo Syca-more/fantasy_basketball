@@ -305,12 +305,12 @@ async function handleSubmit() {
 
   result.innerHTML = `<div class="message">Loading...</div>`;
   const built = await Promise.all(chosen.map(([pos, name]) => buildCard(pos, name)));
-  showResults(built, result, summaryEl);
+  showResults(built, result, summaryEl, "standard");
 }
 
 // Shows the result cards plus the total score and team boost.
 // Used by both Standard mode and Draft mode.
-function showResults(built, resultEl, summaryEl) {
+function showResults(built, resultEl, summaryEl, mode) {
   const scores = built.map(b => b.gmsc).filter(g => g !== null);
   const baseTotal = scores.reduce((sum, g) => sum + g, 0);
 
@@ -337,7 +337,12 @@ function showResults(built, resultEl, summaryEl) {
         </div>
         ${sameTeam ? `<div class="boost">+${pct}% Team Boost (${boostTeam})</div>` : ""}
         <div class="total">${total.toFixed(1)}</div>
+        <button class="compare-btn">Compare Score</button>
       </div>`;
+
+    const finalScore = Number(total.toFixed(1));
+    summaryEl.querySelector(".compare-btn")
+      .addEventListener("click", () => openLeaderboard(mode, finalScore));
   }
 }
 
@@ -368,6 +373,142 @@ document.getElementById("beastBtn").addEventListener("click", () => {
 // ---------------------------------------------------------------
 // Start-up: load players.json, then build the dropdowns
 // ---------------------------------------------------------------
+// ---------------------------------------------------------------
+// LEADERBOARD
+// Each mode (Standard / Draft) has its own board.
+// All saving and loading goes through `leaderboardStore`, so it can later be
+// swapped for a shared online database without changing anything else.
+// Right now scores are saved in THIS browser only (localStorage).
+// ---------------------------------------------------------------
+const LB_KEY = "fbPickerLeaderboard";
+const LB_NEIGHBORS = 4;    // how many scores to show above and below yours
+const LB_NAME_MAX = 16;    // longest name allowed
+const MODE_LABELS = { standard: "Standard", draft: "Draft" };
+
+const leaderboardStore = {
+  // returns an array of { id, name, score, date } for one mode
+  async load(mode) {
+    try {
+      const all = JSON.parse(localStorage.getItem(LB_KEY) || "{}");
+      return Array.isArray(all[mode]) ? all[mode] : [];
+    } catch (err) {
+      return [];
+    }
+  },
+  // saves one entry; returns true on success
+  async add(mode, entry) {
+    try {
+      const all = JSON.parse(localStorage.getItem(LB_KEY) || "{}");
+      const list = Array.isArray(all[mode]) ? all[mode] : [];
+      list.push(entry);
+      all[mode] = list;
+      localStorage.setItem(LB_KEY, JSON.stringify(all));
+      return true;
+    } catch (err) {
+      return false;
+    }
+  }
+};
+
+const lbModal = document.getElementById("lbModal");
+const lbTitle = document.getElementById("lbTitle");
+const lbMsg = document.getElementById("lbMsg");
+const lbList = document.getElementById("lbList");
+const lbNameRow = document.getElementById("lbNameRow");
+const lbName = document.getElementById("lbName");
+const lbSubmit = document.getElementById("lbSubmit");
+const lbSaveBtn = document.getElementById("lbSaveBtn");
+let lbState = { mode: "standard", score: 0, saved: false, entryId: null };
+
+async function openLeaderboard(mode, score) {
+  lbState = { mode, score, saved: false, entryId: null };
+  lbTitle.textContent = `Leaderboard: ${MODE_LABELS[mode] || mode}`;
+  lbName.value = "";
+  lbNameRow.hidden = true;
+  lbSaveBtn.hidden = false;
+  lbModal.hidden = false;
+  await renderLeaderboard("");
+}
+
+function closeLeaderboard() { lbModal.hidden = true; }
+
+// Shows your score with up to 4 higher and 4 lower scores around it
+async function renderLeaderboard(message) {
+  const saved = await leaderboardStore.load(lbState.mode);
+  const rows = saved.map(e => ({ name: e.name, score: Number(e.score), you: e.id === lbState.entryId }));
+
+  // Before saving, your score is shown as a "YOU" row (not stored yet)
+  if (!lbState.saved) rows.push({ name: "YOU", score: lbState.score, you: true });
+
+  // highest first; if tied, your row goes ahead of the others
+  rows.sort((a, b) => (b.score - a.score) || (Number(b.you) - Number(a.you)));
+
+  const idx = rows.findIndex(r => r.you);
+  const start = Math.max(0, idx - LB_NEIGHBORS);
+  const end = Math.min(rows.length, idx + LB_NEIGHBORS + 1);
+
+  lbList.innerHTML = "";
+  rows.slice(start, end).forEach((r, i) => {
+    const row = document.createElement("div");
+    row.className = "lb-row" + (r.you ? " you" : "");
+    const rank = document.createElement("span");
+    rank.className = "lb-rank";
+    rank.textContent = "#" + (start + i + 1);
+    const name = document.createElement("span");
+    name.className = "lb-name";
+    name.textContent = r.name;
+    const score = document.createElement("span");
+    score.className = "lb-score";
+    score.textContent = r.score.toFixed(1);
+    row.append(rank, name, score);
+    lbList.appendChild(row);
+  });
+
+  if (message) lbMsg.textContent = message;
+  else if (saved.length === 0) lbMsg.textContent = "No scores saved yet. Yours would be #1!";
+  else lbMsg.textContent = `Your score of ${lbState.score.toFixed(1)} ranks #${idx + 1} of ${rows.length}.`;
+}
+
+async function submitLeaderboardName() {
+  const name = lbName.value.trim().slice(0, LB_NAME_MAX);
+  if (!name) {
+    lbMsg.textContent = "Please enter a name first.";
+    lbName.focus();
+    return;
+  }
+
+  lbSubmit.disabled = true;
+  const entry = {
+    id: Date.now().toString(36) + Math.random().toString(36).slice(2, 8),
+    name,
+    score: lbState.score,
+    date: new Date().toISOString().slice(0, 10)
+  };
+  const ok = await leaderboardStore.add(lbState.mode, entry);
+  lbSubmit.disabled = false;
+
+  if (!ok) {
+    lbMsg.textContent = "Could not save your score. Please try again.";
+    return;
+  }
+  lbState.saved = true;
+  lbState.entryId = entry.id;
+  lbNameRow.hidden = true;
+  lbSaveBtn.hidden = true;
+  await renderLeaderboard("Score saved!");
+}
+
+lbSaveBtn.addEventListener("click", () => {
+  lbNameRow.hidden = false;
+  lbSaveBtn.hidden = true;
+  lbName.focus();
+});
+lbSubmit.addEventListener("click", submitLeaderboardName);
+lbName.addEventListener("keydown", e => { if (e.key === "Enter") submitLeaderboardName(); });
+document.getElementById("lbCloseBtn").addEventListener("click", closeLeaderboard);
+lbModal.addEventListener("click", e => { if (e.target === lbModal) closeLeaderboard(); });
+document.addEventListener("keydown", e => { if (e.key === "Escape" && !lbModal.hidden) closeLeaderboard(); });
+
 // ---------------------------------------------------------------
 // DRAFT MODE: for each position, choose 1 of 3 randomly offered players.
 // After the last position, a random game is pulled for each pick.
@@ -467,7 +608,7 @@ async function finishDraft() {
   draftResultEl.hidden = false;
   draftResultEl.innerHTML = `<div class="message">Loading...</div>`;
   const built = await Promise.all(draftPicks.map(p => buildCard(p.position, p.name)));
-  showResults(built, draftResultEl, draftSummaryEl);
+  showResults(built, draftResultEl, draftSummaryEl, "draft");
 }
 
 document.getElementById("draftBtn").addEventListener("click", startDraft);
