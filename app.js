@@ -55,7 +55,8 @@ applyTheme();
 const screens = {
   title: document.getElementById("titleScreen"),
   settings: document.getElementById("settingsScreen"),
-  game: document.getElementById("gameScreen")
+  game: document.getElementById("gameScreen"),
+  draft: document.getElementById("draftScreen")
 };
 
 function showScreen(name) {
@@ -304,7 +305,12 @@ async function handleSubmit() {
 
   result.innerHTML = `<div class="message">Loading...</div>`;
   const built = await Promise.all(chosen.map(([pos, name]) => buildCard(pos, name)));
+  showResults(built, result, summaryEl);
+}
 
+// Shows the result cards plus the total score and team boost.
+// Used by both Standard mode and Draft mode.
+function showResults(built, resultEl, summaryEl) {
   const scores = built.map(b => b.gmsc).filter(g => g !== null);
   const baseTotal = scores.reduce((sum, g) => sum + g, 0);
 
@@ -317,7 +323,7 @@ async function handleSubmit() {
   const boostTeam = sameTeam ? teams[0] : "";
   const total = sameTeam ? baseTotal * (1 + TEAM_BOOST) : baseTotal;
 
-  result.innerHTML = built.map(b => b.html).join("");
+  resultEl.innerHTML = built.map(b => b.html).join("");
 
   if (scores.length) {
     const pct = Math.round(TEAM_BOOST * 100);
@@ -362,6 +368,112 @@ document.getElementById("beastBtn").addEventListener("click", () => {
 // ---------------------------------------------------------------
 // Start-up: load players.json, then build the dropdowns
 // ---------------------------------------------------------------
+// ---------------------------------------------------------------
+// DRAFT MODE: for each position, choose 1 of 3 randomly offered players.
+// After the last position, a random game is pulled for each pick.
+// ---------------------------------------------------------------
+const DRAFT_OPTIONS = 3;   // how many players are offered per position
+
+const draftPickEl = document.getElementById("draftPick");
+const draftResultEl = document.getElementById("draftResult");
+const draftSummaryEl = document.getElementById("draftSummary");
+const draftStatusEl = document.getElementById("draftStatus");
+let draftRound = 0;
+let draftPicks = [];   // [{ position, name }]
+
+// Returns `count` different random players from the list
+function randomOffers(players, count) {
+  const pool = players.slice();
+  for (let i = pool.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [pool[i], pool[j]] = [pool[j], pool[i]];
+  }
+  return pool.slice(0, count);
+}
+
+function startDraft() {
+  draftRound = 0;
+  draftPicks = [];
+  draftSummaryEl.innerHTML = "";
+  draftResultEl.innerHTML = "";
+  draftResultEl.hidden = true;
+  draftPickEl.hidden = false;
+  showScreen("draft");
+
+  const hasPlayers = Object.values(POSITIONS).some(list => list.length);
+  if (!hasPlayers) {
+    draftStatusEl.textContent = "";
+    draftPickEl.innerHTML = `<div class="message error">No players loaded. Check players.json.</div>`;
+    return;
+  }
+  renderDraftRound();
+}
+
+function renderDraftRound() {
+  const positions = Object.keys(POSITIONS);
+
+  // skip any position that has no players
+  while (draftRound < positions.length && !POSITIONS[positions[draftRound]].length) draftRound++;
+  if (draftRound >= positions.length) { finishDraft(); return; }
+
+  const position = positions[draftRound];
+  const offers = randomOffers(POSITIONS[position], DRAFT_OPTIONS);
+
+  draftStatusEl.textContent = `Round ${draftRound + 1} of ${positions.length}`;
+  draftPickEl.innerHTML = "";
+
+  const title = document.createElement("h2");
+  title.className = "draft-title";
+  title.append("Pick your ");
+  const posSpan = document.createElement("span");
+  posSpan.textContent = position;
+  title.append(posSpan);
+
+  const hint = document.createElement("p");
+  hint.className = "draft-hint";
+  hint.textContent = "Choose one of these players. Their game is a surprise until the draft ends.";
+
+  const offersEl = document.createElement("div");
+  offersEl.className = "offers";
+  offers.forEach(name => {
+    const btn = document.createElement("button");
+    btn.className = "offer";
+    btn.textContent = name;
+    btn.addEventListener("click", () => {
+      draftPicks.push({ position, name });
+      draftRound++;
+      renderDraftRound();
+    });
+    offersEl.appendChild(btn);
+  });
+
+  const picksEl = document.createElement("div");
+  picksEl.className = "picks";
+  draftPicks.forEach(p => {
+    const chip = document.createElement("span");
+    chip.className = "pick-chip";
+    const pos = document.createElement("b");
+    pos.textContent = p.position + ":";
+    chip.append(pos, " " + p.name);
+    picksEl.appendChild(chip);
+  });
+
+  draftPickEl.append(title, hint, offersEl, picksEl);
+}
+
+async function finishDraft() {
+  draftStatusEl.textContent = "Your team";
+  draftPickEl.hidden = true;
+  draftResultEl.hidden = false;
+  draftResultEl.innerHTML = `<div class="message">Loading...</div>`;
+  const built = await Promise.all(draftPicks.map(p => buildCard(p.position, p.name)));
+  showResults(built, draftResultEl, draftSummaryEl);
+}
+
+document.getElementById("draftBtn").addEventListener("click", startDraft);
+document.getElementById("draftRestartBtn").addEventListener("click", startDraft);
+document.getElementById("draftMenuBtn").addEventListener("click", () => showScreen("title"));
+
 async function init() {
   try {
     const res = await fetch(PLAYERS_FILE);
