@@ -3,7 +3,7 @@
     "Point Guard":    ["Ty Lawson", "Fat Lever", "Jamal Murray","Oscar Robertson","Steve Nash", "Tyrese Haliburton","Steph Curry","Cade Cunningham", "Tony Parker","Gary Payton","Derrick Rose"],
     "Shooting Guard": ["David Thompson", "Ralph Simpson", "Allen Iverson","Victor Oladipo","Reggie Miller","Dwyane Wade","Klay Thompson","Bradley Beal","Demar Derozan","Vince Carter","Tracy McGrady","Ray Allen"],
     "Small Forward":  ["Alex English", "Carmelo Anthony", "Kiki Vandeweghe","Julius Erving","Kawhi Leonard","Dominique Wilkins","Andrei Kirilenko","Glenn Rice","Paul Pierce","Shawn Marion","Ron Artest"],
-    "Power Forward":  ["Antonio McDyess", "LaPhonso Ellis", "Spencer Haywood","Anthony Davis", "Kevin Garnett", "Jermaine O'Neal","David West","Chris Webber","Shawn Kemp","Pau Gasol","Dirk Nowitzki",],
+    "Power Forward":  ["Antonio McDyess", "LaPhonso Ellis", "Spencer Haywood","Anthony Davis", "Kevin Garnett", "Jermaine O'Neal","David West","Chris Webber","Shawn Kemp","Pau Gasol","Dirk Nowitzki"],
     "Center":         ["Nikola Jokic", "Dan Issel", "Dikembe Mutombo","Yao Ming", "Shaquille O'Neal", "Moses Malone","Andre Drummond","Domantas Sabonis","Victor Wembanyama","Chris Bosh","Dwight Howard","Ben Wallace","Marc Gasol"]
   },
   "secret": {
