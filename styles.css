@@ -574,3 +574,12 @@ button.compare-btn {
 
 .lb-name-row { display: flex; gap: 0.5rem; margin-bottom: 0.8rem; }
 .lb-actions { display: flex; gap: 0.6rem; justify-content: flex-end; }
+
+/* Danger button (used for the clear-leaderboard confirmation) */
+button.danger {
+  background: var(--loss);
+  border-color: var(--loss);
+  color: #fff;
+  padding: 0.45rem 1rem;
+}
+button.danger:hover { background: #f87171; border-color: #f87171; }
