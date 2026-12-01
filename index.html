@@ -3,15 +3,63 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Historic Fantasy Basketballr</title>
+  <title>Random Game Picker</title>
   <link rel="stylesheet" href="styles.css">
+  <!-- Apply the saved color theme right away so the page doesn't flash the default colors -->
+  <script>
+    try {
+      var t = JSON.parse(localStorage.getItem("fbPickerSettings") || "{}").theme;
+      if (t) document.documentElement.dataset.theme = t;
+    } catch (e) {}
+  </script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
 </head>
 <body>
-  <div class="app">
+
+  <!-- TITLE SCREEN -->
+  <div id="titleScreen" class="screen">
+    <h1>🏀 Random <span>Game</span> Picker</h1>
+    <p class="tagline">Pick your players. Pull a random game.</p>
+    <div class="menu-list">
+      <button id="standardBtn" class="title-btn">Standard</button>
+      <button id="draftBtn" class="title-btn" disabled>Draft <small>Coming soon</small></button>
+      <button id="settingsBtn" class="title-btn">Settings</button>
+    </div>
+  </div>
+
+  <!-- SETTINGS SCREEN -->
+  <div id="settingsScreen" class="screen" hidden>
+    <h1><span>Settings</span></h1>
+    <div class="panel">
+      <div class="setting">
+        <div class="setting-label">Color theme</div>
+        <p class="setting-desc">Changes the colors across the whole site.</p>
+        <div class="choices" id="themeChoices">
+          <button class="choice" data-theme="default">Default</button>
+          <button class="choice" data-theme="scarlet">Scarlet</button>
+          <button class="choice" data-theme="wolverine">Wolverine</button>
+        </div>
+      </div>
+
+      <div class="setting">
+        <div class="toggle-row">
+          <div>
+            <div class="setting-label">Timmy popup</div>
+            <p class="setting-desc" style="margin:0">When off, Release the Beast still unlocks Tim Duncan but skips the popup.</p>
+          </div>
+          <input type="checkbox" id="timmyToggle" aria-label="Timmy popup">
+        </div>
+      </div>
+    </div>
+    <button id="settingsBackBtn" class="reset">Back</button>
+  </div>
+
+  <!-- GAME SCREEN (Standard mode) -->
+  <div class="app" id="gameScreen" hidden>
     <header>
-      <h1>🏀 Historic <span>Fantasy</span> Basketball</h1>
+      <h1>🏀 Random <span>Game</span> Picker</h1>
       <p>Choose players by position and pull a random game from each log.</p>
+      <button id="menuBtn" class="menu-btn">Menu</button>
     </header>
 
     <div class="controls">
