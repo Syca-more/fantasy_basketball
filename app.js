@@ -19,6 +19,75 @@ const TEAM_BOOST = 0.10;            // 10%
 const MIN_PLAYERS_FOR_BOOST = 2;    // set to 1 to also boost a single player
 const TEAM_COLUMN_NAMES = ["team", "tm"];   // header name(s) of the team column (any capitalization)
 
+// ---------------------------------------------------------------
+// SETTINGS (saved in this browser with localStorage)
+// ---------------------------------------------------------------
+const SETTINGS_KEY = "fbPickerSettings";
+const THEMES = ["default", "scarlet", "wolverine"];
+const DEFAULT_SETTINGS = { theme: "default", timmyPopup: true };
+
+function loadSettings() {
+  try {
+    const saved = JSON.parse(localStorage.getItem(SETTINGS_KEY) || "{}");
+    const merged = { ...DEFAULT_SETTINGS, ...saved };
+    if (!THEMES.includes(merged.theme)) merged.theme = DEFAULT_SETTINGS.theme;
+    merged.timmyPopup = merged.timmyPopup !== false;
+    return merged;
+  } catch (err) {
+    return { ...DEFAULT_SETTINGS };
+  }
+}
+
+function saveSettings() {
+  try { localStorage.setItem(SETTINGS_KEY, JSON.stringify(settings)); } catch (err) {}
+}
+
+let settings = loadSettings();
+
+function applyTheme() {
+  document.documentElement.dataset.theme = settings.theme;
+}
+applyTheme();
+
+// ---------------------------------------------------------------
+// SCREENS: title, settings, game (Standard mode)
+// ---------------------------------------------------------------
+const screens = {
+  title: document.getElementById("titleScreen"),
+  settings: document.getElementById("settingsScreen"),
+  game: document.getElementById("gameScreen")
+};
+
+function showScreen(name) {
+  Object.entries(screens).forEach(([key, el]) => { el.hidden = key !== name; });
+  window.scrollTo(0, 0);
+}
+
+const timmyToggle = document.getElementById("timmyToggle");
+const themeButtons = document.querySelectorAll("#themeChoices button");
+
+function renderSettings() {
+  themeButtons.forEach(btn => btn.classList.toggle("selected", btn.dataset.theme === settings.theme));
+  timmyToggle.checked = settings.timmyPopup;
+}
+
+themeButtons.forEach(btn => btn.addEventListener("click", () => {
+  settings.theme = btn.dataset.theme;
+  saveSettings();
+  applyTheme();
+  renderSettings();
+}));
+
+timmyToggle.addEventListener("change", () => {
+  settings.timmyPopup = timmyToggle.checked;
+  saveSettings();
+});
+
+document.getElementById("standardBtn").addEventListener("click", () => showScreen("game"));
+document.getElementById("settingsBtn").addEventListener("click", () => { renderSettings(); showScreen("settings"); });
+document.getElementById("settingsBackBtn").addEventListener("click", () => showScreen("title"));
+document.getElementById("menuBtn").addEventListener("click", () => showScreen("title"));
+
 // Filled in from players.json when the page loads
 let POSITIONS = {};
 let SECRET_PLAYER = "";
@@ -267,7 +336,11 @@ async function handleSubmit() {
 }
 
 // Reset button (bottom left): reloads the page, clearing selections and results
-document.getElementById("resetBtn").addEventListener("click", () => location.reload());
+document.getElementById("resetBtn").addEventListener("click", () => {
+  // remember to come back to the game screen (not the title screen) after reloading
+  try { sessionStorage.setItem("fbResume", "game"); } catch (err) {}
+  location.reload();
+});
 
 // ---------------------------------------------------------------
 // Release the Beast: show Timmy for 3 seconds and unlock Tim Duncan
@@ -277,6 +350,9 @@ let timmyTimer;
 document.getElementById("beastBtn").addEventListener("click", () => {
   const list = POSITIONS[SECRET_POSITION];
   if (list && !list.includes(SECRET_PLAYER)) list.push(SECRET_PLAYER);
+
+  // Tim Duncan is unlocked either way; the popup only shows if the setting is on
+  if (!settings.timmyPopup) return;
 
   timmyEl.hidden = false;
   clearTimeout(timmyTimer);
@@ -325,3 +401,11 @@ async function init() {
 }
 
 init();
+
+// Start on the title screen, or straight back in the game after pressing Reset
+let startScreen = "title";
+try {
+  if (sessionStorage.getItem("fbResume") === "game") startScreen = "game";
+  sessionStorage.removeItem("fbResume");
+} catch (err) {}
+showScreen(startScreen);
