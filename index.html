@@ -94,6 +94,23 @@
     </footer>
   </div>
 
+  <!-- LEADERBOARD POPUP -->
+  <div id="lbModal" class="lb-overlay" hidden>
+    <div class="lb-box">
+      <h2 id="lbTitle">Leaderboard</h2>
+      <p id="lbMsg" class="lb-msg"></p>
+      <div id="lbList" class="lb-list"></div>
+      <div id="lbNameRow" class="lb-name-row" hidden>
+        <input id="lbName" type="text" maxlength="16" placeholder="Enter your name" autocomplete="off">
+        <button id="lbSubmit">Submit</button>
+      </div>
+      <div class="lb-actions">
+        <button id="lbSaveBtn">Save Score</button>
+        <button id="lbCloseBtn" class="reset">Close</button>
+      </div>
+    </div>
+  </div>
+
   <div id="timmy" class="timmy" hidden>
     <img src="timmy.png" alt="Timmy" onerror="this.style.display='none'">
     <div class="timmy-text">Timmy Unlocked!!!</div>
