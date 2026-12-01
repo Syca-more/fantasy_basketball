@@ -299,7 +299,8 @@ button.choice.selected {
 }
 
 /* Results fill whatever space is left */
-#result {
+#result,
+#draftResult {
   flex: 1;
   min-height: 0;
   display: flex;
@@ -463,3 +464,60 @@ td.key { font-size: 1.1em; }
   table { font-size: 0.8rem; }
   .bar { flex-direction: column; align-items: stretch; }
 }
+
+/* Draft mode */
+.draft-panel {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 1.4rem;
+  text-align: center;
+}
+.draft-title {
+  margin: 0;
+  font-size: clamp(1.4rem, 3.5vw, 2.2rem);
+}
+.draft-title span { color: var(--accent); }
+.draft-hint { margin: 0; color: var(--muted); font-size: 0.9rem; }
+
+.offers {
+  display: flex;
+  gap: 1rem;
+  flex-wrap: wrap;
+  justify-content: center;
+  width: 100%;
+}
+button.offer {
+  flex: 1 1 200px;
+  max-width: 280px;
+  background: var(--card);
+  color: var(--text);
+  border: 2px solid var(--card-border);
+  border-radius: 14px;
+  padding: 1.6rem 1rem;
+  font-size: 1.25rem;
+}
+button.offer:hover {
+  background: var(--card);
+  border-color: var(--accent);
+  transform: translateY(-3px);
+}
+
+.picks {
+  display: flex;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+  justify-content: center;
+  min-height: 2rem;
+}
+.pick-chip {
+  background: var(--accent-faint);
+  border: 1px solid var(--accent);
+  border-radius: 999px;
+  padding: 0.25rem 0.8rem;
+  font-size: 0.85rem;
+}
+.pick-chip b { color: var(--accent); }
