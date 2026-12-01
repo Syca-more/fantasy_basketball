@@ -50,6 +50,19 @@
           <input type="checkbox" id="timmyToggle" aria-label="Timmy popup">
         </div>
       </div>
+
+      <div class="setting">
+        <div class="setting-label">Leaderboard</div>
+        <p class="setting-desc">Scores are saved in this browser. Clearing removes the Standard and Draft boards and can't be undone.</p>
+        <div class="choices">
+          <button id="lbClearBtn" class="choice">Clear leaderboard</button>
+          <div id="lbClearConfirm" class="choices" hidden>
+            <button id="lbClearYes" class="danger">Yes, clear it</button>
+            <button id="lbClearNo" class="choice">Cancel</button>
+          </div>
+        </div>
+        <p id="lbClearMsg" class="setting-desc" style="margin:0.5rem 0 0"></p>
+      </div>
     </div>
     <button id="settingsBackBtn" class="reset">Back</button>
   </div>
