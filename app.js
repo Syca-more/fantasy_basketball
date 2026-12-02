@@ -485,6 +485,17 @@ async function setupSharedLeaderboard() {
 }
 const leaderboardReady = setupSharedLeaderboard();
 
+// Remembers the last name submitted (in this browser) to pre-fill the name box
+const LAST_NAME_KEY = "fbPickerLastName";
+
+function getLastName() {
+  try { return (localStorage.getItem(LAST_NAME_KEY) || "").slice(0, LB_NAME_MAX); } catch (err) { return ""; }
+}
+
+function rememberName(name) {
+  try { localStorage.setItem(LAST_NAME_KEY, name); } catch (err) {}
+}
+
 const lbModal = document.getElementById("lbModal");
 const lbTitle = document.getElementById("lbTitle");
 const lbMsg = document.getElementById("lbMsg");
@@ -585,6 +596,7 @@ async function submitLeaderboardName() {
     lbMsg.textContent = "Could not save your score. Please try again.";
     return;
   }
+  rememberName(name);
   lbState.session.saved = true;
   lbState.session.entryId = savedId;
   lbNameRow.hidden = true;
@@ -595,7 +607,9 @@ async function submitLeaderboardName() {
 lbSaveBtn.addEventListener("click", () => {
   lbNameRow.hidden = false;
   lbSaveBtn.hidden = true;
+  lbName.value = getLastName();   // pre-fill with the last name used (can be changed)
   lbName.focus();
+  lbName.select();                // so typing replaces it right away
 });
 lbSubmit.addEventListener("click", submitLeaderboardName);
 lbName.addEventListener("keydown", e => { if (e.key === "Enter") submitLeaderboardName(); });
