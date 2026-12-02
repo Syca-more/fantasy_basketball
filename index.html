@@ -53,7 +53,7 @@
 
       <div class="setting">
         <div class="setting-label">Leaderboard</div>
-        <p class="setting-desc">Scores are saved in this browser. Clearing removes the Standard and Draft boards and can't be undone.</p>
+        <p id="lbClearDesc" class="setting-desc">Scores are saved in this browser. Clearing removes the Standard and Draft boards and can't be undone.</p>
         <div class="choices">
           <button id="lbClearBtn" class="choice">Clear leaderboard</button>
           <div id="lbClearConfirm" class="choices" hidden>
@@ -129,6 +129,7 @@
     <div class="timmy-text">Timmy Unlocked!!!</div>
   </div>
 
+  <script src="firebase-config.js"></script>
   <script src="app.js"></script>
 </body>
 </html>
