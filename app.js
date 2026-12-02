@@ -265,34 +265,99 @@ function errorCard(position, text) {
           <div class="message error">${text}</div></div>`;
 }
 
+// Turns a cell into a number; blank or non-numeric cells give null (a real 0 stays 0)
+function parseNumber(value) {
+  const n = parseFloat(String(value ?? "").replace(/[^0-9.\-]/g, ""));
+  return isNaN(n) ? null : n;
+}
+
+// GAME SCORE for games where the file has no GmSc:
+//   PTS + 0.4*FG - 0.7*FGA - 0.4*(FTA - FT) + 0.7*ORB + 0.3*DRB
+//       + STL + 0.7*AST + 0.7*BLK - 0.4*PF - TOV
+// PTS, FG, FGA, FT and FTA are required. Any other stat that is blank (older seasons
+// didn't record them) counts as 0, except that if ORB/DRB are blank but total rebounds
+// (TRB) is there, the rebounds are split using ORB_SHARE.
+// Returns { score, missing: [names of stats that weren't recorded] }, or null if the
+// required stats aren't there either.
+const ORB_SHARE = 0.3;   // share of rebounds assumed to be offensive when only TRB is known
+
+function estimateGmSc(row) {
+  const get = key => parseNumber(row[key]);
+  const pts = get("PTS"), fg = get("FG"), fga = get("FGA"), ft = get("FT"), fta = get("FTA");
+  if ([pts, fg, fga, ft, fta].some(v => v === null)) return null;
+
+  const missing = [];
+  const orNull = (key) => {
+    const v = get(key);
+    if (v === null) missing.push(key);
+    return v === null ? 0 : v;
+  };
+
+  let orb = get("ORB"), drb = get("DRB");
+  const trb = get("TRB");
+  if (orb === null && drb === null) {
+    if (trb !== null) {
+      orb = trb * ORB_SHARE;
+      drb = trb - orb;
+      missing.push("ORB", "DRB");
+    } else {
+      orb = 0; drb = 0;
+      missing.push("ORB", "DRB");
+    }
+  } else if (orb === null) {
+    orb = trb !== null ? Math.max(0, trb - drb) : 0;
+    missing.push("ORB");
+  } else if (drb === null) {
+    drb = trb !== null ? Math.max(0, trb - orb) : 0;
+    missing.push("DRB");
+  }
+
+  const stl = orNull("STL"), ast = orNull("AST"), blk = orNull("BLK"), pf = orNull("PF"), tov = orNull("TOV");
+
+  const score = pts + 0.4 * fg - 0.7 * fga - 0.4 * (fta - ft)
+    + 0.7 * orb + 0.3 * drb + stl + 0.7 * ast + 0.7 * blk - 0.4 * pf - tov;
+  return { score, missing };
+}
+
 async function buildCard(position, name) {
   try {
     const rows = await loadRows(name);
     if (!rows.length) throw new Error("That file has no rows with minutes played (MP).");
-    const row = rows[Math.floor(Math.random() * rows.length)];
+    const row = { ...rows[Math.floor(Math.random() * rows.length)] };   // a copy, so the saved rows stay untouched
 
-    // Pull GmSc out as a number (null if missing or not a number)
-    const parsed = parseFloat(String(row["GmSc"] ?? "").replace(/[^0-9.\-]/g, ""));
-    const gmsc = isNaN(parsed) ? null : parsed;
+    // GmSc from the file; if it's missing, work it out from the other stats
+    let gmsc = parseNumber(row["GmSc"]);
+    let estimate = null;
+    if (gmsc === null) {
+      estimate = estimateGmSc(row);
+      if (estimate) {
+        gmsc = estimate.score;
+        row["GmSc"] = gmsc.toFixed(1);
+      }
+    }
+    const estNote = estimate
+      ? "Estimated from the available stats" + (estimate.missing.length ? ". Not recorded: " + estimate.missing.join(", ") : "")
+      : "";
     const team = getTeam(row);
 
     const head = COLUMNS
       .map(c => `<th class="${KEY_COLUMNS.includes(c) ? "key" : ""}">${c}</th>`)
       .join("");
-    const cells = COLUMNS
-      .map(c => `<td class="${cellClass(c, row[c])}">${row[c] ?? ""}</td>`)
-      .join("");
+    const cells = COLUMNS.map(c => {
+      const isEst = c === "GmSc" && estimate;
+      return `<td class="${cellClass(c, row[c])}${isEst ? " est" : ""}"${isEst ? ` title="${estNote}"` : ""}>${row[c] ?? ""}${isEst ? "*" : ""}</td>`;
+    }).join("");
 
     const html = `
       <div class="card">
         <h2><span class="pos">${position}:</span> ${name}
           <small>${team ? `<span class="team">${team}</span> · ` : ""}${row["Date"] ?? ""} ${row["Opp"] ? "vs " + row["Opp"] : ""}</small>
-          ${gmsc !== null ? `<span class="gmsc">GmSc ${row["GmSc"]}</span>` : ""}</h2>
+          ${gmsc !== null ? `<span class="gmsc${estimate ? " est" : ""}"${estimate ? ` title="${estNote}"` : ""}>GmSc ${row["GmSc"]}${estimate ? " (est.)" : ""}</span>` : ""}</h2>
         <div class="wrap"><table><tr>${head}</tr><tr>${cells}</tr></table></div>
       </div>`;
-    return { html, gmsc, team, ok: true };
+    return { html, gmsc, team, ok: true, estimated: !!estimate };
   } catch (err) {
-    return { html: errorCard(position, err.message), gmsc: null, team: "", ok: false };
+    return { html: errorCard(position, err.message), gmsc: null, team: "", ok: false, estimated: false };
   }
 }
 
@@ -341,7 +406,7 @@ function showResults(built, resultEl, summaryEl, mode) {
           <div class="label">Total Game Score</div>
           <div class="sub">${sameTeam
             ? `${baseTotal.toFixed(1)} base + ${pct}% team boost`
-            : `Sum of GmSc across ${scores.length} player${scores.length === 1 ? "" : "s"}`}</div>
+            : `Sum of GmSc across ${scores.length} player${scores.length === 1 ? "" : "s"}`}${built.some(b => b.estimated) ? " · includes an estimated GmSc*" : ""}</div>
         </div>
         ${sameTeam ? `<div class="boost">+${pct}% Team Boost (${boostTeam})</div>` : ""}
         <div class="total">${total.toFixed(1)}</div>
