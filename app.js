@@ -436,6 +436,8 @@ const localStore = {
 // store and switches to the shared online one if Firebase is set up.
 let leaderboardStore = localStore;
 let leaderboardShared = false;   // true when scores live in the shared online database
+let fbFirestore = null;          // Firestore tools, set once Firebase connects
+let fbDb = null;                 // the database itself
 
 const FIREBASE_SDK_VERSION = "13.1.0";
 const LB_LOAD_LIMIT = 1000;      // most scores loaded per board
@@ -452,6 +454,8 @@ async function setupSharedLeaderboard() {
       import(`${base}/firebase-firestore.js`)
     ]);
     const db = fs.getFirestore(appModule.initializeApp(cfg));
+    fbFirestore = fs;
+    fbDb = db;
     const boardFor = mode => fs.collection(db, "scores_" + mode);   // scores_standard, scores_draft
 
     leaderboardStore = {
@@ -637,6 +641,122 @@ document.getElementById("lbClearYes").addEventListener("click", async () => {
   lbClearBtn.hidden = false;
   lbClearMsg.textContent = ok ? "Leaderboard cleared." : "Could not clear the leaderboard.";
 });
+
+// ---------------------------------------------------------------
+// PLAYER REQUESTS
+// Requests are saved in the "player_requests" collection of the online database.
+// Each request's document ID is the player's name in a simplified form (lowercase,
+// no accents or punctuation), so the same player can never be stored twice,
+// even if two people submit at the same moment.
+// ---------------------------------------------------------------
+const REQ_NAME_MAX = 40;    // longest player name allowed
+
+const reqModal = document.getElementById("reqModal");
+const reqForm = document.getElementById("reqForm");
+const reqDone = document.getElementById("reqDone");
+const reqMsg = document.getElementById("reqMsg");
+const reqName = document.getElementById("reqName");
+const reqSubmit = document.getElementById("reqSubmit");
+const reqDoneName = document.getElementById("reqDoneName");
+
+// "Ty  Lawson", "ty lawson" and "Ty Lawson." all become "ty_lawson"
+function playerKey(name) {
+  return name
+    .normalize("NFD").replace(/[\u0300-\u036f]/g, "")   // drop accents
+    .toLowerCase()
+    .replace(/[^a-z0-9\s]/g, "")
+    .trim()
+    .replace(/\s+/g, "_");
+}
+
+function setReqMessage(text, isError) {
+  reqMsg.textContent = text;
+  reqMsg.classList.toggle("error", !!isError);
+}
+
+function showReqForm() {
+  reqForm.hidden = false;
+  reqDone.hidden = true;
+  reqName.value = "";
+  reqSubmit.disabled = false;
+  setReqMessage("Enter the name of a player you'd like added.", false);
+  reqName.focus();
+}
+
+function openRequest() {
+  reqModal.hidden = false;
+  showReqForm();
+}
+
+function closeRequest() { reqModal.hidden = true; }
+
+async function requestExists(key) {
+  const snap = await fbFirestore.getDoc(fbFirestore.doc(fbDb, "player_requests", key));
+  return snap.exists();
+}
+
+async function createRequest(key, name) {
+  await fbFirestore.setDoc(fbFirestore.doc(fbDb, "player_requests", key), {
+    name,
+    createdAt: fbFirestore.serverTimestamp()
+  });
+}
+
+async function submitRequest() {
+  if (reqSubmit.disabled) return;
+
+  const name = reqName.value.trim().replace(/\s+/g, " ").slice(0, REQ_NAME_MAX);
+  const key = playerKey(name);
+  if (key.length < 2) {
+    setReqMessage("Please enter a valid player name.", true);
+    reqName.focus();
+    return;
+  }
+
+  reqSubmit.disabled = true;
+  setReqMessage("Checking...", false);
+  try {
+    await leaderboardReady;   // finishes connecting to Firebase
+    if (!leaderboardShared) {
+      setReqMessage("Player requests need the online database, which isn't connected right now.", true);
+      return;
+    }
+
+    // already one of the players in the game?
+    const inGame = Object.values(POSITIONS).flat().concat(SECRET_PLAYER).filter(Boolean);
+    if (inGame.some(p => playerKey(p) === key)) {
+      setReqMessage(`${name} is already in the game.`, true);
+      return;
+    }
+
+    // already requested by someone?
+    if (await requestExists(key)) {
+      setReqMessage(`${name} has already been requested.`, true);
+      return;
+    }
+
+    await createRequest(key, name);
+    reqForm.hidden = true;
+    reqDone.hidden = false;
+    reqDoneName.textContent = name;
+  } catch (err) {
+    console.error("Player request failed:", err);
+    // If someone else requested the same player a split second ago, the database refuses
+    // the overwrite and we end up here too.
+    setReqMessage("Could not submit the request. It may already have been requested, or the connection failed.", true);
+  } finally {
+    reqSubmit.disabled = false;
+  }
+}
+
+document.getElementById("requestBtn").addEventListener("click", openRequest);
+reqSubmit.addEventListener("click", submitRequest);
+reqName.addEventListener("keydown", e => { if (e.key === "Enter") submitRequest(); });
+document.getElementById("reqCancel").addEventListener("click", closeRequest);
+document.getElementById("reqClose").addEventListener("click", closeRequest);
+document.getElementById("reqAnother").addEventListener("click", showReqForm);
+reqModal.addEventListener("click", e => { if (e.target === reqModal) closeRequest(); });
+document.addEventListener("keydown", e => { if (e.key === "Escape" && !reqModal.hidden) closeRequest(); });
 
 // ---------------------------------------------------------------
 // DRAFT MODE: for each position, choose 1 of 3 randomly offered players.
