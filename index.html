@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Historic Fantasy Basketball</title>
+  <title>Random Game Picker</title>
   <link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><text y=%22.9em%22 font-size=%2290%22>🏀</text></svg>">
   <link rel="stylesheet" href="styles.css">
   <!-- Apply the saved color theme right away so the page doesn't flash the default colors -->
@@ -19,12 +19,15 @@
 
   <!-- TITLE SCREEN -->
   <div id="titleScreen" class="screen">
-    <h1>🏀 Historic <span>Fantasy</span> Basketball</h1>
+    <h1>🏀 Random <span>Game</span> Picker</h1>
     <p class="tagline">Pick your players. Pull a random game.</p>
     <div class="menu-list">
       <button id="standardBtn" class="title-btn">Standard</button>
       <button id="draftBtn" class="title-btn">Draft</button>
       <button id="settingsBtn" class="title-btn">Settings</button>
+    </div>
+    <div class="title-footer">
+      <button id="requestBtn" class="req-btn">Request Player</button>
     </div>
   </div>
 
@@ -106,6 +109,33 @@
       <button id="draftRestartBtn" class="reset">Restart Draft</button>
       <div id="draftSummary"></div>
     </footer>
+  </div>
+
+  <!-- REQUEST PLAYER POPUP -->
+  <div id="reqModal" class="lb-overlay" hidden>
+    <div class="lb-box">
+      <h2>Request a Player</h2>
+
+      <div id="reqForm">
+        <p id="reqMsg" class="lb-msg"></p>
+        <div class="lb-name-row">
+          <input id="reqName" type="text" maxlength="40" placeholder="Player name" autocomplete="off">
+          <button id="reqSubmit">Submit</button>
+        </div>
+        <div class="lb-actions">
+          <button id="reqCancel" class="reset">Close</button>
+        </div>
+      </div>
+
+      <div id="reqDone" hidden>
+        <p class="req-done-label">Player request submitted</p>
+        <p id="reqDoneName" class="req-done-name"></p>
+        <div class="lb-actions">
+          <button id="reqAnother">Submit Another</button>
+          <button id="reqClose" class="reset">Close</button>
+        </div>
+      </div>
+    </div>
   </div>
 
   <!-- LEADERBOARD POPUP -->
