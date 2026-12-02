@@ -71,10 +71,12 @@ function renderSettings() {
   themeButtons.forEach(btn => btn.classList.toggle("selected", btn.dataset.theme === settings.theme));
   timmyToggle.checked = settings.timmyPopup;
 
-  // start with the clear-leaderboard button in its normal state
+  // Clear-leaderboard section: normal state for the per-browser board;
+  // for the shared online board the button is hidden and a note explains why
   lbClearConfirm.hidden = true;
-  lbClearBtn.hidden = false;
+  lbClearBtn.hidden = leaderboardShared;
   lbClearMsg.textContent = "";
+  document.getElementById("lbClearDesc").textContent = leaderboardShared ? LB_NOTE_SHARED : LB_NOTE_LOCAL;
 }
 
 themeButtons.forEach(btn => btn.addEventListener("click", () => {
@@ -391,7 +393,12 @@ const LB_NEIGHBORS = 4;    // how many scores to show above and below yours
 const LB_NAME_MAX = 16;    // longest name allowed
 const MODE_LABELS = { standard: "Standard", draft: "Draft" };
 
-const leaderboardStore = {
+// Notes shown in Settings next to the clear button
+const LB_NOTE_LOCAL = "Scores are saved in this browser. Clearing removes the Standard and Draft boards and can't be undone.";
+const LB_NOTE_SHARED = "The leaderboard is shared online, so it can't be cleared from here. To reset it, delete the scores in the Firebase console.";
+
+// Per-browser store (used until Firebase is set up, or if it can't connect)
+const localStore = {
   // returns an array of { id, name, score, date } for one mode
   async load(mode) {
     try {
@@ -410,7 +417,7 @@ const leaderboardStore = {
       return false;
     }
   },
-  // saves one entry; returns true on success
+  // saves one entry; returns the saved entry's id, or null if it failed
   async add(mode, entry) {
     try {
       const all = JSON.parse(localStorage.getItem(LB_KEY) || "{}");
@@ -418,12 +425,65 @@ const leaderboardStore = {
       list.push(entry);
       all[mode] = list;
       localStorage.setItem(LB_KEY, JSON.stringify(all));
-      return true;
+      return entry.id;
     } catch (err) {
-      return false;
+      return null;
     }
   }
 };
+
+// All leaderboard code talks to `leaderboardStore`. It starts as the per-browser
+// store and switches to the shared online one if Firebase is set up.
+let leaderboardStore = localStore;
+let leaderboardShared = false;   // true when scores live in the shared online database
+
+const FIREBASE_SDK_VERSION = "13.1.0";
+const LB_LOAD_LIMIT = 1000;      // most scores loaded per board
+
+// If firebase-config.js contains your Firebase settings, switch to the shared board.
+async function setupSharedLeaderboard() {
+  const cfg = window.FIREBASE_CONFIG;
+  if (!cfg || !cfg.projectId) return;   // no settings yet: keep saving in this browser
+
+  try {
+    const base = `https://www.gstatic.com/firebasejs/${FIREBASE_SDK_VERSION}`;
+    const [appModule, fs] = await Promise.all([
+      import(`${base}/firebase-app.js`),
+      import(`${base}/firebase-firestore.js`)
+    ]);
+    const db = fs.getFirestore(appModule.initializeApp(cfg));
+    const boardFor = mode => fs.collection(db, "scores_" + mode);   // scores_standard, scores_draft
+
+    leaderboardStore = {
+      // highest scores first, up to LB_LOAD_LIMIT
+      async load(mode) {
+        const q = fs.query(boardFor(mode), fs.orderBy("score", "desc"), fs.limit(LB_LOAD_LIMIT));
+        const snap = await fs.getDocs(q);
+        return snap.docs.map(d => ({ id: d.id, name: d.data().name, score: d.data().score }));
+      },
+      // returns the new document's id, or null if it failed
+      async add(mode, entry) {
+        try {
+          const ref = await fs.addDoc(boardFor(mode), {
+            name: entry.name,
+            score: entry.score,
+            createdAt: fs.serverTimestamp()
+          });
+          return ref.id;
+        } catch (err) {
+          console.error("Could not save score:", err);
+          return null;
+        }
+      },
+      // the shared board can't be cleared from the page (see LB_NOTE_SHARED)
+      async clear() { return false; }
+    };
+    leaderboardShared = true;
+  } catch (err) {
+    console.error("Could not start the shared leaderboard. Using this browser only.", err);
+  }
+}
+const leaderboardReady = setupSharedLeaderboard();
 
 const lbModal = document.getElementById("lbModal");
 const lbTitle = document.getElementById("lbTitle");
@@ -440,7 +500,11 @@ async function openLeaderboard(mode, score, session) {
   lbTitle.textContent = `Leaderboard: ${MODE_LABELS[mode] || mode}`;
   lbName.value = "";
   lbNameRow.hidden = true;
+  lbList.innerHTML = "";
+  lbMsg.textContent = "Loading...";
+  lbSaveBtn.hidden = true;
   lbModal.hidden = false;
+  await leaderboardReady;   // finishes connecting to Firebase (if it's set up)
   await renderLeaderboard("");
   // a result that was already saved can't be saved a second time
   lbSaveBtn.hidden = lbState.session.saved;
@@ -450,7 +514,15 @@ function closeLeaderboard() { lbModal.hidden = true; }
 
 // Shows your score with up to 4 higher and 4 lower scores around it
 async function renderLeaderboard(message) {
-  const saved = await leaderboardStore.load(lbState.mode);
+  let saved;
+  try {
+    saved = await leaderboardStore.load(lbState.mode);
+  } catch (err) {
+    console.error("Could not load the leaderboard:", err);
+    lbList.innerHTML = "";
+    lbMsg.textContent = "Could not load the leaderboard. Check your connection and try again.";
+    return;
+  }
   const session = lbState.session;
   const rows = saved.map(e => ({ name: e.name, score: Number(e.score), you: session.saved && e.id === session.entryId }));
 
@@ -506,15 +578,15 @@ async function submitLeaderboardName() {
     score: lbState.score,
     date: new Date().toISOString().slice(0, 10)
   };
-  const ok = await leaderboardStore.add(lbState.mode, entry);
+  const savedId = await leaderboardStore.add(lbState.mode, entry);
   lbSubmit.disabled = false;
 
-  if (!ok) {
+  if (!savedId) {
     lbMsg.textContent = "Could not save your score. Please try again.";
     return;
   }
   lbState.session.saved = true;
-  lbState.session.entryId = entry.id;
+  lbState.session.entryId = savedId;
   lbNameRow.hidden = true;
   lbSaveBtn.hidden = true;
   await renderLeaderboard("Score saved!");
