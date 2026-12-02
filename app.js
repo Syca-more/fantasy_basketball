@@ -56,7 +56,8 @@ const screens = {
   title: document.getElementById("titleScreen"),
   settings: document.getElementById("settingsScreen"),
   game: document.getElementById("gameScreen"),
-  draft: document.getElementById("draftScreen")
+  draft: document.getElementById("draftScreen"),
+  board: document.getElementById("boardScreen")
 };
 
 function showScreen(name) {
@@ -408,6 +409,14 @@ const localStore = {
       return [];
     }
   },
+  // the highest ("high") or lowest ("low") n scores, plus how many are saved in total
+  async board(mode, direction, n) {
+    const list = (await localStore.load(mode))
+      .map(e => ({ name: e.name, score: Number(e.score) }))
+      .sort((a, b) => b.score - a.score);
+    const rows = direction === "low" ? list.slice().reverse().slice(0, n) : list.slice(0, n);
+    return { rows, total: list.length };
+  },
   // removes every saved score (all modes); returns true on success
   async clear() {
     try {
@@ -478,6 +487,19 @@ async function setupSharedLeaderboard() {
           console.error("Could not save score:", err);
           return null;
         }
+      },
+      // the highest ("high") or lowest ("low") n scores, plus how many are saved in total
+      async board(mode, direction, n) {
+        const q = fs.query(boardFor(mode), fs.orderBy("score", direction === "low" ? "asc" : "desc"), fs.limit(n));
+        const snap = await fs.getDocs(q);
+        const rows = snap.docs.map(d => ({ name: d.data().name, score: d.data().score }));
+        let total = null;   // used to work out ranks for the lowest scores
+        try {
+          total = (await fs.getCountFromServer(boardFor(mode))).data().count;
+        } catch (err) {
+          console.error("Could not count scores:", err);
+        }
+        return { rows, total };
       },
       // the shared board can't be cleared from the page (see LB_NOTE_SHARED)
       async clear() { return false; }
@@ -757,6 +779,89 @@ document.getElementById("reqClose").addEventListener("click", closeRequest);
 document.getElementById("reqAnother").addEventListener("click", showReqForm);
 reqModal.addEventListener("click", e => { if (e.target === reqModal) closeRequest(); });
 document.addEventListener("keydown", e => { if (e.key === "Escape" && !reqModal.hidden) closeRequest(); });
+
+// ---------------------------------------------------------------
+// LEADERBOARD SCREEN (from the title screen)
+// Shows one mode's board at a time: its highest 8 scores (default) or lowest 8.
+// ---------------------------------------------------------------
+const BOARD_SIZE = 8;    // how many scores to show
+
+const boardMsg = document.getElementById("boardMsg");
+const boardList = document.getElementById("boardList");
+const boardModeButtons = document.querySelectorAll("#boardModeTabs button");
+const boardOrderButtons = document.querySelectorAll("#boardOrderTabs button");
+let boardMode = "standard";
+let boardOrder = "high";    // "high" or "low"
+let boardRequest = 0;       // so a slow load can't overwrite a newer one
+
+async function renderBoardScreen() {
+  const request = ++boardRequest;
+
+  boardModeButtons.forEach(b => b.classList.toggle("selected", b.dataset.mode === boardMode));
+  boardOrderButtons.forEach(b => b.classList.toggle("selected", b.dataset.order === boardOrder));
+  boardList.innerHTML = "";
+  boardMsg.textContent = "Loading...";
+
+  await leaderboardReady;   // finishes connecting to Firebase (if it's set up)
+
+  let result;
+  try {
+    result = await leaderboardStore.board(boardMode, boardOrder, BOARD_SIZE);
+  } catch (err) {
+    console.error("Could not load the leaderboard:", err);
+    if (request === boardRequest) boardMsg.textContent = "Could not load the leaderboard. Check your connection and try again.";
+    return;
+  }
+  if (request !== boardRequest) return;   // the person already switched to something else
+
+  const { rows, total } = result;
+  const modeLabel = MODE_LABELS[boardMode] || boardMode;
+  const orderLabel = boardOrder === "high" ? "highest" : "lowest";
+
+  if (!rows.length) {
+    boardMsg.textContent = `No ${modeLabel} scores have been saved yet.`;
+    return;
+  }
+  boardMsg.textContent = `${modeLabel}: ${orderLabel} ${rows.length} score${rows.length === 1 ? "" : "s"}`
+    + (total !== null ? ` (${total} saved in all)` : "");
+
+  rows.forEach((r, i) => {
+    // rank counts from the top, so the lowest scores show their true rank (e.g. #57)
+    const rank = boardOrder === "high" ? i + 1 : (total !== null ? total - i : null);
+
+    const row = document.createElement("div");
+    row.className = "lb-row";
+    const rankEl = document.createElement("span");
+    rankEl.className = "lb-rank";
+    rankEl.textContent = rank !== null ? "#" + rank : "•";
+    const nameEl = document.createElement("span");
+    nameEl.className = "lb-name";
+    nameEl.textContent = r.name;
+    const scoreEl = document.createElement("span");
+    scoreEl.className = "lb-score";
+    scoreEl.textContent = Number(r.score).toFixed(1);
+    row.append(rankEl, nameEl, scoreEl);
+    boardList.appendChild(row);
+  });
+}
+
+function openBoardScreen() {
+  boardMode = "standard";
+  boardOrder = "high";    // always starts on the highest scores
+  showScreen("board");
+  renderBoardScreen();
+}
+
+boardModeButtons.forEach(btn => btn.addEventListener("click", () => {
+  boardMode = btn.dataset.mode;
+  renderBoardScreen();
+}));
+boardOrderButtons.forEach(btn => btn.addEventListener("click", () => {
+  boardOrder = btn.dataset.order;
+  renderBoardScreen();
+}));
+document.getElementById("boardBtn").addEventListener("click", openBoardScreen);
+document.getElementById("boardBackBtn").addEventListener("click", () => showScreen("title"));
 
 // ---------------------------------------------------------------
 // DRAFT MODE: for each position, choose 1 of 3 randomly offered players.
