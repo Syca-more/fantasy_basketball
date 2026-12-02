@@ -24,11 +24,30 @@
     <div class="menu-list">
       <button id="standardBtn" class="title-btn">Standard</button>
       <button id="draftBtn" class="title-btn">Draft</button>
+      <button id="boardBtn" class="title-btn">Leaderboard</button>
       <button id="settingsBtn" class="title-btn">Settings</button>
     </div>
     <div class="title-footer">
       <button id="requestBtn" class="req-btn">Request Player</button>
     </div>
+  </div>
+
+  <!-- LEADERBOARD SCREEN -->
+  <div id="boardScreen" class="screen" hidden>
+    <h1><span>Leaderboard</span></h1>
+    <div class="panel">
+      <div class="board-tabs" id="boardModeTabs">
+        <button class="choice" data-mode="standard">Standard</button>
+        <button class="choice" data-mode="draft">Draft</button>
+      </div>
+      <div class="board-tabs" id="boardOrderTabs">
+        <button class="choice" data-order="high">Highest 8</button>
+        <button class="choice" data-order="low">Lowest 8</button>
+      </div>
+      <p id="boardMsg" class="lb-msg"></p>
+      <div id="boardList" class="lb-list"></div>
+    </div>
+    <button id="boardBackBtn" class="reset">Back</button>
   </div>
 
   <!-- SETTINGS SCREEN -->
