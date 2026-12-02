@@ -610,3 +610,7 @@ button.req-btn:hover { background: var(--card-border); color: var(--text); }
 .board-tabs { display: flex; gap: 0.5rem; margin-bottom: 0.7rem; }
 .board-tabs button { flex: 1; }
 #boardList { margin-bottom: 0; }
+
+/* Estimated GmSc (calculated because the file had none) */
+.gmsc.est { color: var(--accent); }
+td.est { font-style: italic; }
